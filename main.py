@@ -1,6 +1,7 @@
 import os
 import sys
 import librosa
+import music21
 
 # This function attempts to load an audio file and returns the
 # waveform and sample rate, meaning the amplitude of the sound and the samples per second respectively.
@@ -45,6 +46,55 @@ def extract_piano_pitches(audio_waveform, sample_rate):
     )
     return detected_frequencies, is_note_active
 
+MIN_CONSECUTIVE_FRAMES = 3 # helps filter out noise rather than sorting through the entire array for a single frame of noise.
+DEFAULT_BPM = 120.0 # default beats per minute rather than trying to detect it.
+
+def frames_to_quarter_length(frame_count, sample_rate, bpm=DEFAULT_BPM):
+    # finds the actual duration so timing stays accurate if the sr changes
+    seconds_per_frame = HOP_LENGTH / sample_rate
+    duration_seconds = frame_count * seconds_per_frame
+    raw_quarter_beats = duration_seconds * (bpm / 60.0)
+
+    # rounds to avoid messy small fractions of a beat to make score cleaner
+    quantized_beats = round(raw_quarter_beats * 2) / 2
+    return max(0.5, quantized_beats)
+
+def build_piano_score(detected_frequencies, is_note_active, sample_rate):
+    piano_score = music21.stream.Score()
+    piano_part = music21.stream.Part()
+    piano_part.append(music21.instrument.Piano())
+
+    current_pitch_label = None
+    consecutive_frame_count = 0
+
+    for frequency_hz, note_playing in zip(detected_frequencies, is_note_active):
+        has_valid_pitch = bool(note_playing)
+        # relys on pyin is_note_active to determine rests rather than guessing for NaN frequencies.
+        pitch_label = librosa.hz_to_note(frequency_hz, unicode=False) if note_playing else "REST"
+
+        if pitch_label == current_pitch_label:
+            consecutive_frame_count += 1
+        else:
+            if current_pitch_label is not None and consecutive_frame_count >= MIN_CONSECUTIVE_FRAMES:
+                note_duration = frames_to_quarter_length(consecutive_frame_count, sample_rate)
+                if current_pitch_label == "REST":
+                    piano_part.append(music21.note.Rest(quarterLength=note_duration))
+                else:
+                    piano_part.append(music21.note.Note(current_pitch_label, quarterLength=note_duration))
+
+            current_pitch_label = pitch_label
+            consecutive_frame_count = 1
+
+    if current_pitch_label is not None and consecutive_frame_count >= MIN_CONSECUTIVE_FRAMES:
+        note_duration = frames_to_quarter_length(consecutive_frame_count, sample_rate)
+        if current_pitch_label == "REST":
+            piano_part.append(music21.note.Rest(quarterLength=note_duration))
+        else:
+            piano_part.append(music21.note.Note(current_pitch_label, quarterLength=note_duration))
+
+    piano_score.append(piano_part)
+    return piano_score, piano_part
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python main.py <path_to_piano_audio>")
@@ -54,7 +104,7 @@ def main():
     audio_waveform, sample_rate = load_piano_audio(input_audio_path)
     duration_seconds = round(len(audio_waveform) / sample_rate, 2)
     print(f"Loaded '{input_audio_path}' ({duration_seconds}s at {sample_rate} Hz).")
-    detected_frequencies, is_note_active = extract_piano_pitches(audio_waveform, sample_rate)
+    
 
 if __name__ == "__main__":
     main()
