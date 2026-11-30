@@ -1,2 +1,2 @@
-librosa==0.10.2
-music21==9.1.0
+librosa>=1.0.0
+music21>=10.0.0

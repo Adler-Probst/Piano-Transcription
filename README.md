@@ -22,7 +22,16 @@ External Data - publicly available piano audio files for testing. (librosa).
 
 1. git clone https://github.com/Adler-Probst/Piano-Transcription
 2. cd Piano-Transcription
-3. pip install -r requirements.txt
+3. create and activate a virtual environment
+   - Mac/Linux: 
+        
+        python3 -m venv .venv
+        source .venv/bin/activate
+    - Windows:
+        
+        python -m venv .venv
+        .venv\Scripts\activate
+4. pip install -r requirements.txt
 
 ## Usage
 
