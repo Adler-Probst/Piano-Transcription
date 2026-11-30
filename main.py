@@ -1,7 +1,14 @@
 import os
 import sys
+import csv
+from datetime import datetime
 import librosa
 import music21
+
+MIN_CONSECUTIVE_FRAMES = 3 # helps filter out noise rather than sorting through the entire array for a single frame of noise.
+DEFAULT_BPM = 120.0 # default beats per minute rather than trying to detect it.
+HOP_LENGTH = 512
+
 
 # This function attempts to load an audio file and returns the
 # waveform and sample rate, meaning the amplitude of the sound and the samples per second respectively.
@@ -24,9 +31,6 @@ def load_piano_audio(audio_file_path):
 
     return audio_waveform, sample_rate
 
-
-HOP_LENGTH = 512
-
 def extract_piano_pitches(audio_waveform, sample_rate):
     
 
@@ -45,9 +49,6 @@ def extract_piano_pitches(audio_waveform, sample_rate):
         hop_length=HOP_LENGTH,
     )
     return detected_frequencies, is_note_active
-
-MIN_CONSECUTIVE_FRAMES = 3 # helps filter out noise rather than sorting through the entire array for a single frame of noise.
-DEFAULT_BPM = 120.0 # default beats per minute rather than trying to detect it.
 
 def frames_to_quarter_length(frame_count, sample_rate, bpm=DEFAULT_BPM):
     # finds the actual duration so timing stays accurate if the sr changes
@@ -122,16 +123,42 @@ def get_onset_frame_set(audio_waveform, sample_rate):
         backtrack=False,
     )
     return set(int(frame) for frame in onset_frames)
+
+def log_transcription_history(input_audio_path, detected_note_count, output_file_path, log_path="history.csv"):
+    """Append a summary record of the completed transcription to a local CSV file."""
+    file_already_exists = os.path.isfile(log_path)
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with open(log_path, mode="a", newline="", encoding="utf-8") as csv_file:
+        writer = csv.writer(csv_file)
+        if not file_already_exists:
+            writer.writerow(["timestamp", "input_audio", "detected_notes", "output_sheet_music"])
+        writer.writerow([timestamp, input_audio_path, detected_note_count, output_file_path])
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python main.py <path_to_piano_audio>")
         sys.exit(1)
 
     input_audio_path = sys.argv[1]
-    audio_waveform, sample_rate = load_piano_audio(input_audio_path)
-    duration_seconds = round(len(audio_waveform) / sample_rate, 2)
-    print(f"Loaded '{input_audio_path}' ({duration_seconds}s at {sample_rate} Hz).")
+    print(f"Processing '{input_audio_path}'...")
 
+    audio_waveform, sample_rate = load_piano_audio(input_audio_path)
+    detected_frequencies, is_note_active = extract_piano_pitches(audio_waveform, sample_rate)
+    piano_score, piano_part = build_piano_score(
+        detected_frequencies, is_note_active, sample_rate, audio_waveform
+    )
+
+    detected_note_count = len(piano_part.notes)
+    if detected_note_count == 0:
+        print("Warning: No clear piano notes were detected in this recording.")
+        sys.exit(0)
+
+    output_file_path = export_sheet_music(piano_score, input_audio_path)
+    log_transcription_history(input_audio_path, detected_note_count, output_file_path)
+
+    print(f"Success! Transcribed {detected_note_count} notes -> '{output_file_path}'")
+    print("Run summary logged to 'history.csv'.")
 
 
 if __name__ == "__main__":
