@@ -28,7 +28,7 @@ def load_piano_audio(audio_file_path):
 HOP_LENGTH = 512
 
 def extract_piano_pitches(audio_waveform, sample_rate):
-    """Extract fundamental frequencies (Hz) and voiced note flags from audio."""
+    
 
     # Covers the range of a standard piano and blocks out any non piano noise
     lowest_piano_hz = librosa.note_to_hz("C2")
@@ -59,20 +59,28 @@ def frames_to_quarter_length(frame_count, sample_rate, bpm=DEFAULT_BPM):
     quantized_beats = round(raw_quarter_beats * 2) / 2
     return max(0.5, quantized_beats)
 
-def build_piano_score(detected_frequencies, is_note_active, sample_rate):
+def build_piano_score(detected_frequencies, is_note_active, sample_rate, audio_waveform=None):
     piano_score = music21.stream.Score()
     piano_part = music21.stream.Part()
     piano_part.append(music21.instrument.Piano())
 
+    onset_frames = (
+        get_onset_frame_set(audio_waveform, sample_rate) if audio_waveform is not None else set()
+    )
     current_pitch_label = None
     consecutive_frame_count = 0
 
-    for frequency_hz, note_playing in zip(detected_frequencies, is_note_active):
+    for frame_index, (frequency_hz, note_playing) in enumerate(zip(detected_frequencies, is_note_active)):
         has_valid_pitch = bool(note_playing)
         # relys on pyin is_note_active to determine rests rather than guessing for NaN frequencies.
-        pitch_label = librosa.hz_to_note(frequency_hz, unicode=False) if note_playing else "REST"
+        pitch_label = librosa.hz_to_note(frequency_hz, unicode=False) if has_valid_pitch else "REST"
 
-        if pitch_label == current_pitch_label:
+        is_new_attack_on_same_pitch = (
+            consecutive_frame_count > 0 
+            and pitch_label == current_pitch_label 
+            and frame_index in onset_frames
+        )
+        if pitch_label == current_pitch_label and not is_new_attack_on_same_pitch:
             consecutive_frame_count += 1
         else:
             if current_pitch_label is not None and consecutive_frame_count >= MIN_CONSECUTIVE_FRAMES:
@@ -95,6 +103,25 @@ def build_piano_score(detected_frequencies, is_note_active, sample_rate):
     piano_score.append(piano_part)
     return piano_score, piano_part
 
+def export_sheet_music(piano_score, input_audio_path, output_directory="outputs"):
+    """Export the piano score as a MusicXML file"""
+    os.makedirs(output_directory, exist_ok=True)
+    # strips the file extension and adds .musicxml for a cleaner looking output also prevents nested directories
+    base_filename = os.path.splitext(os.path.basename(input_audio_path))[0]
+    output_file_path = os.path.join(output_directory, f"{base_filename}.musicxml")
+
+    piano_score.write("musicxml", fp=output_file_path)
+    return output_file_path
+
+def get_onset_frame_set(audio_waveform, sample_rate):
+    """Returns where new note attacks occur, this helps with repeating pitches."""
+    onset_frames = librosa.onset.onset_detect(
+        y=audio_waveform,
+        sr=sample_rate,
+        hop_length=HOP_LENGTH,
+        backtrack=False,
+    )
+    return set(int(frame) for frame in onset_frames)
 def main():
     if len(sys.argv) < 2:
         print("Usage: python main.py <path_to_piano_audio>")
@@ -104,7 +131,8 @@ def main():
     audio_waveform, sample_rate = load_piano_audio(input_audio_path)
     duration_seconds = round(len(audio_waveform) / sample_rate, 2)
     print(f"Loaded '{input_audio_path}' ({duration_seconds}s at {sample_rate} Hz).")
-    
+
+
 
 if __name__ == "__main__":
     main()
