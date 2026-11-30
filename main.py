@@ -50,6 +50,15 @@ def extract_piano_pitches(audio_waveform, sample_rate):
     )
     return detected_frequencies, is_note_active
 
+def detect_tempo_bpm(audio_waveform, sample_rate):
+    estimated_tempo, _ = librosa.beat.beat_track(y=audio_waveform, sr=sample_rate)
+    bpm_value = (
+        float(estimated_tempo[0])
+        if hasattr(estimated_tempo, "__len__")
+        else float(estimated_tempo)
+    )
+    return round(bpm_value, 1) if bpm_value > 0 else DEFAULT_BPM
+
 def frames_to_quarter_length(frame_count, sample_rate, bpm=DEFAULT_BPM):
     # finds the actual duration so timing stays accurate if the sr changes
     seconds_per_frame = HOP_LENGTH / sample_rate
@@ -65,6 +74,7 @@ def build_piano_score(detected_frequencies, is_note_active, sample_rate, audio_w
     piano_part = music21.stream.Part()
     piano_part.append(music21.instrument.Piano())
 
+    detected_bpm = detect_tempo_bpm(audio_waveform, sample_rate) if audio_waveform is not None else DEFAULT_BPM
     onset_frames = (
         get_onset_frame_set(audio_waveform, sample_rate) if audio_waveform is not None else set()
     )
@@ -85,7 +95,7 @@ def build_piano_score(detected_frequencies, is_note_active, sample_rate, audio_w
             consecutive_frame_count += 1
         else:
             if current_pitch_label is not None and consecutive_frame_count >= MIN_CONSECUTIVE_FRAMES:
-                note_duration = frames_to_quarter_length(consecutive_frame_count, sample_rate)
+                note_duration = frames_to_quarter_length(consecutive_frame_count, sample_rate, bpm=detected_bpm)
                 if current_pitch_label == "REST":
                     piano_part.append(music21.note.Rest(quarterLength=note_duration))
                 else:
@@ -95,13 +105,19 @@ def build_piano_score(detected_frequencies, is_note_active, sample_rate, audio_w
             consecutive_frame_count = 1
 
     if current_pitch_label is not None and consecutive_frame_count >= MIN_CONSECUTIVE_FRAMES:
-        note_duration = frames_to_quarter_length(consecutive_frame_count, sample_rate)
+        note_duration = frames_to_quarter_length(consecutive_frame_count, sample_rate, bpm=detected_bpm)
         if current_pitch_label == "REST":
             piano_part.append(music21.note.Rest(quarterLength=note_duration))
         else:
             piano_part.append(music21.note.Note(current_pitch_label, quarterLength=note_duration))
 
     piano_score.append(piano_part)
+
+    piano_part.insert(0, music21.tempo.MetronomeMark(number=detected_bpm))
+    if len(piano_part.notes) > 0:
+        estimated_key = piano_score.analyze("key")
+        piano_part.insert(0, estimated_key)
+
     return piano_score, piano_part
 
 def export_sheet_music(piano_score, input_audio_path, output_directory="outputs"):

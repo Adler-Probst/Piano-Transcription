@@ -92,7 +92,7 @@ python main.py inputs/name_of_sound_file.wav
 - [x] **Transcription Run Logging** Record run timestamps, input paths, note counts, and output file paths in `history.csv`.
 
 ### Planned Enhancements & Future Improvements
-- [ ] **Automatic Tempo & Key Estimation:** Estimate track BPM and infer key signatures via `music21`
+- [x] **Automatic Tempo & Key Estimation:** Estimate track BPM and infer key signatures via `music21`
 - [ ] **Finer Rhythmic Subdivision:** Support sixteenth-note  and triplets
 - [ ] **Polyphonic Chord Transcription:** Extend pitch extraction beyond single-note melodies
 - [ ] **Direct PDF / Audio Playback Export:** rendered PDF sheet music export alongside MusicXML.
