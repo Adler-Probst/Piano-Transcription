@@ -26,10 +26,12 @@ External Data - publicly available piano audio files for testing. (librosa).
    - Mac/Linux: 
         
         python3 -m venv .venv
+     
         source .venv/bin/activate
     - Windows:
         
         python -m venv .venv
+      
         .venv\Scripts\activate
 4. pip install -r requirements.txt
 
@@ -37,7 +39,7 @@ External Data - publicly available piano audio files for testing. (librosa).
 
 cd Piano-Transcription
 
-python main.py inputs/name_of_sound_file 
+python main.py inputs/name_of_sound_file (some files already in input folder so you can test)
 
 Open Flat.io on your preferred broweser and import the output MusicXML file to view the sheet music. (May need to create a free account).
 
